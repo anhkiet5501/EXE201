@@ -8,6 +8,7 @@ export const API_ENDPOINTS = {
     REGISTER: '/auth/register',
     REGISTER_ORGANIZATION: '/auth/register-organization',
     REGISTER_CURATOR: '/auth/register-curator',
+    GOOGLE: '/auth/google',
     FORGOT_PASSWORD: '/auth/forgot-password',
     RESET_PASSWORD: '/auth/reset-password',
     ME: '/auth/me',

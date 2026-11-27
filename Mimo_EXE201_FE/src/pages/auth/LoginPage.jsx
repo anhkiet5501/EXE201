@@ -3,7 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { authService } from '../../services/modules/authService';
 import { getRedirectPathByRole } from '../../utils/roleRedirect';
-import { GoogleIcon, FacebookIcon, AppleIcon } from '../../components/common/SocialIcons';
+import GoogleSignInSection from '../../components/auth/GoogleSignInSection';
 import MimoMascot from '../../components/common/MimoMascot';
 import { getApiErrorMessage, isConnectionError } from '../../services/api/mockConfig';
 import './AuthPages.css';
@@ -57,7 +57,9 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     const targetEmail = (roleEmail === 'admin@mimo.com' || roleEmail === 'admin@mimo.app') ? 'admin@mimo.app' : roleEmail;
-    const targetPass = targetEmail === 'admin@mimo.app' ? 'Admin123!' : '123';
+    // Mật khẩu mẫu chỉ tồn tại trong bản chạy local; bản build thật không chứa
+    const devPassword = import.meta.env.DEV ? (targetEmail === 'admin@mimo.app' ? 'Admin123!' : '123') : '';
+    const targetPass = devPassword;
     setEmail(targetEmail);
     setPassword(targetPass);
 
@@ -192,21 +194,7 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <div className="auth-divider">
-              <span>Hoặc đăng nhập bằng</span>
-            </div>
-
-            <div className="auth-social-row">
-              <button type="button" className="auth-social-btn" onClick={() => handleQuickLogin('learner@mimo.com')}>
-                <GoogleIcon /> Google
-              </button>
-              <button type="button" className="auth-social-btn" onClick={() => handleQuickLogin('learner@mimo.com')}>
-                <FacebookIcon /> Facebook
-              </button>
-              <button type="button" className="auth-social-btn" onClick={() => handleQuickLogin('learner@mimo.com')}>
-                <AppleIcon /> Apple
-              </button>
-            </div>
+            <GoogleSignInSection />
 
             <div className="auth-card-tip">
               <img src="/images/mascot.png" alt="Mimo tip" className="auth-tip-mascot" />
@@ -215,7 +203,8 @@ export default function LoginPage() {
               </p>
             </div>
 
-            {/* Cổng vào nhanh các Role */}
+            {/* Cổng vào nhanh các Role: CHỈ khi chạy local, không có trong bản deploy */}
+            {import.meta.env.DEV && (
             <div className="auth-quick-roles">
               <div className="auth-quick-roles-title">⚡ Cổng vào nhanh 5 Role mẫu:</div>
               <div className="auth-quick-roles-buttons" style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
@@ -261,6 +250,7 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>

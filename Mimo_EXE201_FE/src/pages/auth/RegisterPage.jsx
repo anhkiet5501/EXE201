@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authService } from '../../services/modules/authService';
 import { trackEvent } from '../../utils/analytics';
-import { GoogleIcon, FacebookIcon, AppleIcon } from '../../components/common/SocialIcons';
+import GoogleSignInSection from '../../components/auth/GoogleSignInSection';
 import './AuthPages.css';
 
 export default function RegisterPage() {
@@ -382,21 +382,8 @@ export default function RegisterPage() {
               </button>
             </form>
 
-            <div className="auth-divider">
-              <span>Hoặc đăng ký bằng</span>
-            </div>
-
-            <div className="auth-social-row">
-              <button type="button" className="auth-social-btn">
-                <GoogleIcon /> Google
-              </button>
-              <button type="button" className="auth-social-btn">
-                <FacebookIcon /> Facebook
-              </button>
-              <button type="button" className="auth-social-btn">
-                <AppleIcon /> Apple
-              </button>
-            </div>
+            {/* Tài khoản tạo qua Google luôn là Người học */}
+            {accountType === 'LEARNER' && <GoogleSignInSection dividerText="Hoặc đăng ký bằng" buttonText="signup_with" />}
 
             <div className="auth-terms-note">
               Bằng việc đăng ký, bạn đồng ý với <a href="#terms">Điều khoản sử dụng</a> và <a href="#privacy">Chính sách bảo mật</a> của Mimo.
