@@ -208,6 +208,14 @@ export const authService = {
     return apiClient.post(API_ENDPOINTS.AUTH.FORGOT_PASSWORD, { email });
   },
 
+  /** Đặt mật khẩu mới bằng mã trong email */
+  async resetPassword(token, newPassword) {
+    if (USE_MOCK) {
+      return mockSuccess({ message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.' });
+    }
+    return apiClient.post(API_ENDPOINTS.AUTH.RESET_PASSWORD, { token, newPassword });
+  },
+
   /**
    * Đăng xuất
    */

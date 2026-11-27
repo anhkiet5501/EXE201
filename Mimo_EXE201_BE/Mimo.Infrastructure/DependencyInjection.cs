@@ -37,7 +37,17 @@ public static class DependencyInjection
         // Core Infrastructure Services
         services.AddScoped<ICryptoService, CryptoService>();
         services.AddScoped<IJwtService, JwtService>();
-        services.AddScoped<IMailService, MailService>();
+        services.AddHttpClient<IMailService, MailService>();
+
+        // Quên mật khẩu: khóa ký mặc định dẫn xuất từ Jwt:Secret
+        services.Configure<Mimo.Application.Helper.Auth.PasswordResetOptions>(configuration.GetSection(Mimo.Application.Helper.Auth.PasswordResetOptions.SectionName));
+        services.PostConfigure<Mimo.Application.Helper.Auth.PasswordResetOptions>(options =>
+        {
+            if (string.IsNullOrWhiteSpace(options.TokenSecret))
+            {
+                options.TokenSecret = configuration["Jwt:Secret"] ?? Environment.GetEnvironmentVariable("JWT_SECRET") ?? string.Empty;
+            }
+        });
         services.AddScoped<IDatabaseSeeder, DatabaseSeeder>();
         services.AddScoped<IGoogleAuthService, Mimo.Infrastructure.Core.Auth.GoogleAuthService>();
 

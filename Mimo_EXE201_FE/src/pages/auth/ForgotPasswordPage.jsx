@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { authService } from '../../services/modules/authService';
+import { getApiErrorMessage } from '../../services/api/mockConfig';
 import './AuthPages.css';
 
 export default function ForgotPasswordPage() {
@@ -17,9 +18,11 @@ export default function ForgotPasswordPage() {
 
     try {
       const res = await authService.forgotPassword(email);
-      setSuccessMsg(res.data.message || 'Mã khôi phục đã được gửi về email của bạn!');
+      setSuccessMsg(
+        `${res?.data?.message || 'Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.'} Hãy kiểm tra cả mục thư rác.`
+      );
     } catch (err) {
-      setError(err.response?.data?.message || err.message || 'Có lỗi xảy ra, vui lòng thử lại');
+      setError(getApiErrorMessage(err, 'Có lỗi xảy ra, vui lòng thử lại'));
     } finally {
       setLoading(false);
     }
