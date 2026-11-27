@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Mimo.Application.DTOs.Auth;
@@ -399,14 +399,8 @@ namespace Mimo.Application.Services
 
             if (user == null)
             {
-                // Ngăn chặn tạo Admin qua Google
-                if (request.Role == UserRoleEnum.Admin)
-                {
-                    throw new BadRequestException("Không thể tự gán vai trò Admin khi đăng nhập Google.");
-                }
-
-                // Tìm Role Student (mặc định cho Google Auth)
-                var roleName = request.Role == UserRoleEnum.Organization ? "Organization" : "Student";
+                // Tài khoản mới qua Google luôn là Học viên: vai trò khác phải đăng ký qua luồng riêng
+                const string roleName = "Student";
                 var roleEntity = await _roleRepository.FirstOrDefaultAsync(r => r.RoleName.ToLower() == roleName.ToLower());
                 if (roleEntity == null)
                 {
@@ -466,6 +460,22 @@ namespace Mimo.Application.Services
                 if (user.Status != UserStatusEnum.Active)
                 {
                     throw new BadRequestException("Tài khoản đang bị khóa hoặc chưa được kích hoạt.");
+                }
+
+                // Tài khoản quản trị chỉ đăng nhập bằng mật khẩu
+                if (string.Equals(user.Role?.RoleName, "Admin", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ForbiddenException("Tài khoản quản trị không hỗ trợ đăng nhập bằng Google.");
+                }
+
+                // Lần đầu liên kết một tài khoản đăng ký bằng mật khẩu: email lúc đăng ký chưa được xác minh nên người khác
+                // có thể đã đăng ký trước bằng email này. Google vừa chứng minh chủ sở hữu -> vô hiệu mật khẩu cũ và phiên cũ.
+                // Chủ tài khoản đặt lại mật khẩu qua "Quên mật khẩu" nếu muốn.
+                if (!string.Equals(user.AuthType, "Google", StringComparison.OrdinalIgnoreCase))
+                {
+                    user.Password = _cryptoService.HashPassword(Guid.NewGuid().ToString("N"));
+                    user.AuthType = "Google";
+                    await RevokeSessionsAsync(user.Id);
                 }
 
                 user.LastLogin = DateTime.UtcNow;
@@ -702,6 +712,19 @@ namespace Mimo.Application.Services
             await _cacheService.ForceLogout(user.Id);
 
             return "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.";
+        }
+
+        /// <summary>Thu hồi mọi phiên đăng nhập đang lưu trong cache (refresh token do nơi gọi tự xóa/thay).</summary>
+        private async Task RevokeSessionsAsync(Guid userId)
+        {
+            try
+            {
+                await _cacheService.ForceLogout(userId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể thu hồi phiên của user {UserId}: {Message}", userId, ex.Message);
+            }
         }
 
         private static UserProfileDto MapToUserProfile(User user, string? roleName = null)        {

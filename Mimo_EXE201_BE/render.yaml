@@ -51,3 +51,6 @@ services:
         sync: false
       - key: GoogleAnalytics__ServiceAccountJson
         sync: false
+      # Đăng nhập Google: OAuth Client ID loại Web (không bí mật). Trùng với VITE_GOOGLE_CLIENT_ID của frontend.
+      - key: GoogleAuth__ClientId
+        sync: false
