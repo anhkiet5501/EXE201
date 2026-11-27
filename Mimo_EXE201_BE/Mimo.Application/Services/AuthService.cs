@@ -1,6 +1,9 @@
-﻿using System;
+using System;
+using System.Net;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Mimo.Application.Helper.Auth;
 using Mimo.Application.DTOs.Auth;
 using Mimo.Application.Repositories;
 using Mimo.DomainLayer.Constants;
@@ -23,6 +26,7 @@ namespace Mimo.Application.Services
         private readonly IGoogleAuthService _googleAuthService;
         private readonly ILogger<AuthService> _logger;
         private readonly IMailService _mailService;
+        private readonly PasswordResetOptions _resetOptions;
 
         public AuthService(
             IGenericRepository<User> userRepository,
@@ -35,6 +39,7 @@ namespace Mimo.Application.Services
             ICacheService cacheService,
             IGoogleAuthService googleAuthService,
             IMailService mailService,
+            IOptions<PasswordResetOptions> resetOptions,
             ILogger<AuthService> logger)
         {
             _userRepository = userRepository;
@@ -47,6 +52,7 @@ namespace Mimo.Application.Services
             _cacheService = cacheService;
             _googleAuthService = googleAuthService;
             _mailService = mailService;
+            _resetOptions = resetOptions.Value;
             _logger = logger;
         }
 
@@ -399,14 +405,8 @@ namespace Mimo.Application.Services
 
             if (user == null)
             {
-                // Ngăn chặn tạo Admin qua Google
-                if (request.Role == UserRoleEnum.Admin)
-                {
-                    throw new BadRequestException("Không thể tự gán vai trò Admin khi đăng nhập Google.");
-                }
-
-                // Tìm Role Student (mặc định cho Google Auth)
-                var roleName = request.Role == UserRoleEnum.Organization ? "Organization" : "Student";
+                // Tài khoản mới qua Google luôn là Học viên: vai trò khác phải đăng ký qua luồng riêng
+                const string roleName = "Student";
                 var roleEntity = await _roleRepository.FirstOrDefaultAsync(r => r.RoleName.ToLower() == roleName.ToLower());
                 if (roleEntity == null)
                 {
@@ -466,6 +466,22 @@ namespace Mimo.Application.Services
                 if (user.Status != UserStatusEnum.Active)
                 {
                     throw new BadRequestException("Tài khoản đang bị khóa hoặc chưa được kích hoạt.");
+                }
+
+                // Tài khoản quản trị chỉ đăng nhập bằng mật khẩu
+                if (string.Equals(user.Role?.RoleName, "Admin", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ForbiddenException("Tài khoản quản trị không hỗ trợ đăng nhập bằng Google.");
+                }
+
+                // Lần đầu liên kết một tài khoản đăng ký bằng mật khẩu: email lúc đăng ký chưa được xác minh nên người khác
+                // có thể đã đăng ký trước bằng email này. Google vừa chứng minh chủ sở hữu -> vô hiệu mật khẩu cũ và phiên cũ.
+                // Chủ tài khoản đặt lại mật khẩu qua "Quên mật khẩu" nếu muốn.
+                if (!string.Equals(user.AuthType, "Google", StringComparison.OrdinalIgnoreCase))
+                {
+                    user.Password = _cryptoService.HashPassword(Guid.NewGuid().ToString("N"));
+                    user.AuthType = "Google";
+                    await RevokeSessionsAsync(user.Id);
                 }
 
                 user.LastLogin = DateTime.UtcNow;
@@ -618,7 +634,9 @@ namespace Mimo.Application.Services
             var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
             // 1. Kiểm tra cấu hình dịch vụ gửi mail (SMTP) - nếu thiếu trả HTTP 503
-            if (!_mailService.IsConfigured())
+            if (!_mailService.IsConfigured() ||
+                string.IsNullOrWhiteSpace(_resetOptions.FrontendBaseUrl) ||
+                string.IsNullOrWhiteSpace(_resetOptions.TokenSecret))
             {
                 throw new ServiceUnavailableException("Dịch vụ gửi email chưa được cấu hình trên hệ thống. Vui lòng liên hệ quản trị viên.");
             }
@@ -646,25 +664,30 @@ namespace Mimo.Application.Services
 
             // Luôn trả về cùng một thông điệp để tránh lộ thông tin email nào tồn tại
             const string genericMessage = "Nếu email tồn tại trong hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi.";
-            if (user == null)
+            if (user == null || user.Status != UserStatusEnum.Active)
             {
                 return genericMessage;
             }
 
-            // 4. Sinh reset token và lưu độc lập vào Cache (Redis) với TTL 1 giờ, KHÔNG ghi đè RefreshToken
-            var resetToken = _cryptoService.GenerateRandomToken(32);
-            await _cacheService.Set($"pwd_reset_token:{resetToken}", user.Id, TimeSpan.FromHours(1));
+            // 4. Mã có chữ ký, không cần lưu trữ; tự hết hiệu lực khi mật khẩu đổi
+            var lifetime = Math.Clamp(_resetOptions.LifetimeMinutes, 5, 24 * 60);
+            var resetToken = PasswordResetToken.Create(user.Id, user.Password, DateTime.UtcNow.AddMinutes(lifetime), _resetOptions.TokenSecret);
+            var link = $"{_resetOptions.FrontendBaseUrl.TrimEnd('/')}/reset-password?token={Uri.EscapeDataString(resetToken)}";
 
             try
             {
-                var subject = "[MIMO] Hướng dẫn đặt lại mật khẩu";
-                var body = $"Mã đặt lại mật khẩu của bạn là: <b>{resetToken}</b><br/>Mã có hiệu lực trong 1 giờ.<br/>Nếu bạn không yêu cầu, vui lòng bỏ qua email này.";
+                var subject = "[MIMO] Đặt lại mật khẩu";
+                var body = $"Xin chào {WebUtility.HtmlEncode(user.Name)},<br/><br/>" +
+                           $"Bạn (hoặc ai đó) vừa yêu cầu đặt lại mật khẩu MIMO.<br/><br/>" +
+                           $"<a href=\"{link}\" style=\"background:#0284C7;color:#fff;padding:12px 20px;border-radius:999px;text-decoration:none;font-weight:bold\">Đặt lại mật khẩu</a><br/><br/>" +
+                           $"Nếu nút không hoạt động, mở liên kết này: {link}<br/><br/>" +
+                           $"Liên kết có hiệu lực trong {lifetime} phút và chỉ dùng được một lần. Nếu bạn không yêu cầu, hãy bỏ qua email này.";
                 await _mailService.SendEmailAsync(user.Email, subject, body);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Lỗi khi gửi email đặt lại mật khẩu cho {Email}: {Message}", user.Email, ex.Message);
-                throw new ServiceUnavailableException("Không thể gửi email lúc này. Vui lòng thử lại sau.");
+                // Không báo lỗi ra ngoài: nếu không, chỉ email có tồn tại mới nhận lỗi -> dò được tài khoản
+                _logger.LogError(ex, "Lỗi khi gửi email đặt lại mật khẩu cho user {UserId}: {Message}", user.Id, ex.Message);
             }
 
             return genericMessage;
@@ -672,36 +695,41 @@ namespace Mimo.Application.Services
 
         public async Task<string> ResetPasswordAsync(ResetPasswordRequestDto request)
         {
-            var token = (request.Token ?? string.Empty).Trim();
-            if (string.IsNullOrEmpty(token))
+            const string invalidMessage = "Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.";
+
+            if (!PasswordResetToken.TryReadPayload(request.Token, out var userId, out var expiresUtc) || expiresUtc <= DateTime.UtcNow)
             {
-                throw new BadRequestException("Mã đặt lại mật khẩu không được để trống.");
+                throw new BadRequestException(invalidMessage);
             }
 
-            // Lấy UserId từ Redis Cache
-            var tokenKey = $"pwd_reset_token:{token}";
-            var userId = await _cacheService.Get<Guid?>(tokenKey);
-            if (!userId.HasValue || userId.Value == Guid.Empty)
+            var user = await _userRepository.FirstOrDefaultAsync(u => u.Id == userId);
+            if (user == null || user.Status != UserStatusEnum.Active ||
+                !PasswordResetToken.IsSignatureValid(request.Token, user.Password, _resetOptions.TokenSecret))
             {
-                throw new BadRequestException("Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
-            }
-
-            var user = await _userRepository.FirstOrDefaultAsync(u => u.Id == userId.Value);
-            if (user == null)
-            {
-                throw new NotFoundException("Không tìm thấy người dùng.");
+                throw new BadRequestException(invalidMessage);
             }
 
             user.Password = _cryptoService.HashPassword(request.NewPassword);
+            // Thu hồi refresh token: kẻ đang giữ phiên cũ không còn gia hạn được
+            user.RefreshToken = null;
+            user.RefreshTokenExpiryTime = null;
             await _userRepository.UpdateAsync(user);
-
-            // Vô hiệu hóa token ngay sau khi dùng xong
-            await _cacheService.Remove(tokenKey);
-
-            // Thu hồi phiên đăng nhập cũ để buộc người dùng đăng nhập lại an toàn
-            await _cacheService.ForceLogout(user.Id);
+            await RevokeSessionsAsync(user.Id);
 
             return "Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.";
+        }
+
+        /// <summary>Thu hồi mọi phiên đăng nhập đang lưu trong cache (refresh token do nơi gọi tự xóa/thay).</summary>
+        private async Task RevokeSessionsAsync(Guid userId)
+        {
+            try
+            {
+                await _cacheService.ForceLogout(userId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Không thể thu hồi phiên của user {UserId}: {Message}", userId, ex.Message);
+            }
         }
 
         private static UserProfileDto MapToUserProfile(User user, string? roleName = null)        {

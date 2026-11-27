@@ -46,3 +46,18 @@ services:
         sync: false
       - key: SePay__AccountName
         sync: false
+      # Google Analytics 4 (Data API) cho trang Admin > Thống Kê Truy Cập. Đặt giá trị trong Render Dashboard, không commit.
+      - key: GoogleAnalytics__PropertyId
+        sync: false
+      - key: GoogleAnalytics__ServiceAccountJson
+        sync: false
+      # Đăng nhập Google: OAuth Client ID loại Web (không bí mật). Trùng với VITE_GOOGLE_CLIENT_ID của frontend.
+      - key: GoogleAuth__ClientId
+        sync: false
+      # Gửi email "Quên mật khẩu" qua Brevo (HTTPS; gói free của Render chặn cổng SMTP). ApiKey là bí mật.
+      - key: MailSettings__SenderEmail
+        sync: false
+      - key: MailSettings__BrevoApiKey
+        sync: false
+      - key: PasswordReset__FrontendBaseUrl
+        value: https://mimo-education.vercel.app

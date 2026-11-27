@@ -26,6 +26,7 @@ import LandingPage from '../pages/public/LandingPage';
 import LoginPage from '../pages/auth/LoginPage';
 import RegisterPage from '../pages/auth/RegisterPage';
 import ForgotPasswordPage from '../pages/auth/ForgotPasswordPage';
+import ResetPasswordPage from '../pages/auth/ResetPasswordPage';
 
 // Learner Pages
 import LearnerMapPage from '../pages/learner/LearnerMapPage';
@@ -57,6 +58,7 @@ import AdminUsersPage from '../pages/admin/AdminUsersPage';
 import AdminSchoolsPage from '../pages/admin/AdminSchoolsPage';
 import AdminFeedbackPage from '../pages/admin/AdminFeedbackPage';
 import AdminMonetizationPage from '../pages/admin/AdminMonetizationPage';
+import AdminTrafficPage from '../pages/admin/AdminTrafficPage';
 
 // Error Pages
 import Forbidden403 from '../pages/error/Forbidden403';
@@ -88,6 +90,7 @@ export const router = createBrowserRouter([
       { path: 'login', element: <LoginPage /> },
       { path: 'register', element: <RegisterPage /> },
       { path: 'forgot-password', element: <ForgotPasswordPage /> },
+      { path: 'reset-password', element: <ResetPasswordPage /> },
     ],
   },
 
@@ -152,6 +155,7 @@ export const router = createBrowserRouter([
           { path: 'schools', element: <AdminSchoolsPage /> },
           { path: 'feedback', element: <AdminFeedbackPage /> },
           { path: 'monetization', element: <AdminMonetizationPage /> },
+          { path: 'traffic', element: <AdminTrafficPage /> },
         ],
       },
     ],

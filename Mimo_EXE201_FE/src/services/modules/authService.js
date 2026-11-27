@@ -5,7 +5,67 @@ import { mockAccounts } from '../mocks/mockAuth';
 
 import { USE_MOCK } from '../api/mockConfig';
 
+/**
+ * Chuẩn hóa phản hồi đăng nhập (mật khẩu hoặc Google): token, role in hoa và làm giàu bằng /auth/me.
+ */
+async function hydrateSession(res) {
+  if (res?.data && res.data.accessToken && !res.data.token) {
+    res.data.token = res.data.accessToken;
+  }
+
+  if (res?.data?.user) {
+    const u = res.data.user;
+    const roleMap = {
+      1: 'ADMIN',
+      2: 'STUDENT',
+      3: 'CURATOR',
+      4: 'ORGANIZATION',
+      5: 'EDUCATOR',
+    };
+    // Chuẩn hóa role sang chuỗi in hoa: ưu tiên roleName ('Admin' -> 'ADMIN') hoặc map từ enum số
+    u.role = (u.roleName ? u.roleName : (roleMap[u.role] || u.role || 'STUDENT')).toString().toUpperCase();
+    u.name = u.fullName || u.name || (u.email ? u.email.split('@')[0] : 'User');
+  }
+
+  // Tự động gọi /auth/me bằng token vừa nhận để làm giàu đối tượng user (isPro, planCode, planName, hearts)
+  if (res?.data?.token) {
+    try {
+      const meRes = await apiClient.get(API_ENDPOINTS.AUTH.ME, {
+        headers: { Authorization: `Bearer ${res.data.token}` },
+      });
+      const meData = meRes?.data?.data || meRes?.data;
+      if (meData && res.data.user) {
+        const isPro = meData.isPro ?? meData.stats?.isPro ?? false;
+        const cleanPlan = String(meData.planCode || meData.plan || (isPro ? 'PREMIUM_6M' : 'FREE'))
+          .toUpperCase()
+          .replace('MIMO_', '');
+        res.data.user = {
+          ...res.data.user,
+          ...meData,
+          role: res.data.user.role, // Giữ role đã chuẩn hóa
+          isPro,
+          isPlus: isPro,
+          plan: cleanPlan,
+          planCode: cleanPlan,
+          planName: meData.planName || (isPro ? 'Gói 6 Tháng (Half-Year)' : 'Mimo Free'),
+          hearts: meData.hearts ?? 5,
+        };
+      }
+    } catch (meErr) {
+      console.warn('Không thể nạp thông tin chi tiết /auth/me khi login:', meErr?.message);
+    }
+  }
+
+  return res;
+}
+
 export const authService = {
+  /** Đăng nhập bằng Google: gửi ID token cho Backend xác thực. Trả về { token, user } */
+  async googleLogin(idToken) {
+    const res = await apiClient.post(API_ENDPOINTS.AUTH.GOOGLE, { idToken });
+    return hydrateSession(res);
+  },
+
   /**
    * Đăng nhập: Trả về { token, user }
    */
@@ -48,54 +108,7 @@ export const authService = {
 
     try {
       const res = await apiClient.post(API_ENDPOINTS.AUTH.LOGIN, { email, password });
-      if (res?.data && res.data.accessToken && !res.data.token) {
-        res.data.token = res.data.accessToken;
-      }
-
-      if (res?.data?.user) {
-        const u = res.data.user;
-        const roleMap = {
-          1: 'ADMIN',
-          2: 'STUDENT',
-          3: 'CURATOR',
-          4: 'ORGANIZATION',
-          5: 'EDUCATOR',
-        };
-        // Chuẩn hóa role sang chuỗi in hoa: ưu tiên roleName ('Admin' -> 'ADMIN') hoặc map từ enum số
-        u.role = (u.roleName ? u.roleName : (roleMap[u.role] || u.role || 'STUDENT')).toString().toUpperCase();
-        u.name = u.fullName || u.name || (u.email ? u.email.split('@')[0] : 'User');
-      }
-
-      // Tự động gọi /auth/me bằng token vừa nhận để làm giàu đối tượng user (isPro, planCode, planName, hearts)
-      if (res?.data?.token) {
-        try {
-          const meRes = await apiClient.get(API_ENDPOINTS.AUTH.ME, {
-            headers: { Authorization: `Bearer ${res.data.token}` },
-          });
-          const meData = meRes?.data?.data || meRes?.data;
-          if (meData && res.data.user) {
-            const isPro = meData.isPro ?? meData.stats?.isPro ?? false;
-            const cleanPlan = String(meData.planCode || meData.plan || (isPro ? 'PREMIUM_6M' : 'FREE'))
-              .toUpperCase()
-              .replace('MIMO_', '');
-            res.data.user = {
-              ...res.data.user,
-              ...meData,
-              role: res.data.user.role, // Giữ role đã chuẩn hóa
-              isPro,
-              isPlus: isPro,
-              plan: cleanPlan,
-              planCode: cleanPlan,
-              planName: meData.planName || (isPro ? 'Gói 6 Tháng (Half-Year)' : 'Mimo Free'),
-              hearts: meData.hearts ?? 5,
-            };
-          }
-        } catch (meErr) {
-          console.warn('Không thể nạp thông tin chi tiết /auth/me khi login:', meErr?.message);
-        }
-      }
-
-      return res;
+      return await hydrateSession(res);
     } catch (apiErr) {
       // Không còn fallback sang tài khoản mẫu: lỗi từ Backend (sai mật khẩu, mất mạng...) được báo đúng như thật.
       // Chế độ mock chỉ chạy khi VITE_USE_MOCK=true (xử lý ở đầu hàm).
@@ -193,6 +206,14 @@ export const authService = {
       });
     }
     return apiClient.post(API_ENDPOINTS.AUTH.FORGOT_PASSWORD, { email });
+  },
+
+  /** Đặt mật khẩu mới bằng mã trong email */
+  async resetPassword(token, newPassword) {
+    if (USE_MOCK) {
+      return mockSuccess({ message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại.' });
+    }
+    return apiClient.post(API_ENDPOINTS.AUTH.RESET_PASSWORD, { token, newPassword });
   },
 
   /**
