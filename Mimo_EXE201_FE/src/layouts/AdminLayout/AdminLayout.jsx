@@ -35,6 +35,7 @@ export default function AdminLayout() {
     { to: '/admin/schools', label: 'Trường Học & B2B', icon: '🏫' },
     { to: '/admin/feedback', label: 'Báo Lỗi & Góp Ý', icon: '💬', badge: ticketCount > 0 ? ticketCount : null, badgeColor: '#F59E0B' },
     { to: '/admin/monetization', label: 'Doanh Thu & Gói Cước', icon: '💰' },
+    { to: '/admin/traffic', label: 'Thống Kê Truy Cập', icon: '📈' },
   ];
 
   return (

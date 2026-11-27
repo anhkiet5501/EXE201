@@ -84,6 +84,10 @@ public static class DependencyInjection
         // VNPay Payment Options
         services.Configure<Mimo.Application.Helper.Payment.VnPayOptions>(configuration.GetSection(Mimo.Application.Helper.Payment.VnPayOptions.SectionName));
 
+        // Google Analytics 4 (Data API) cho trang Admin
+        services.Configure<Mimo.Application.Helper.Analytics.GoogleAnalyticsOptions>(configuration.GetSection(Mimo.Application.Helper.Analytics.GoogleAnalyticsOptions.SectionName));
+        services.AddHttpClient<IAdminTrafficService, Mimo.Infrastructure.Core.Analytics.GoogleAnalyticsTrafficService>();
+
         // SePay (chuyển khoản VietQR + webhook)
         services.Configure<Mimo.Application.Helper.Payment.SePayOptions>(configuration.GetSection(Mimo.Application.Helper.Payment.SePayOptions.SectionName));
 

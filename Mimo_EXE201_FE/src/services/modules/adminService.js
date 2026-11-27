@@ -6,6 +6,11 @@ import { mockAdminData } from '../mocks/mockAdmin';
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 export const adminService = {
+  /** Thống kê truy cập từ Google Analytics 4 (chỉ Admin). GET /admin/traffic/overview?days= */
+  async getTrafficOverview(days = 7) {
+    return apiClient.get(`/admin/traffic/overview?days=${days}`);
+  },
+
   // 1. Dashboard & Metrics
   async getAnalytics() {
     try {

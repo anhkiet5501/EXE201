@@ -46,3 +46,8 @@ services:
         sync: false
       - key: SePay__AccountName
         sync: false
+      # Google Analytics 4 (Data API) cho trang Admin > Thống Kê Truy Cập. Đặt giá trị trong Render Dashboard, không commit.
+      - key: GoogleAnalytics__PropertyId
+        sync: false
+      - key: GoogleAnalytics__ServiceAccountJson
+        sync: false
